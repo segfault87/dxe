@@ -18,12 +18,14 @@ import type { GroupWithUsers } from "../models/group";
 import type {
   AdHocPaymentWithUrl,
   CashTransaction,
+  TossPaymentsTransactionRecord,
   Transaction,
 } from "../models/payment";
 import type { SelfUser } from "../models/user";
 
 export interface GetBookingResponse {
   booking: BookingWithPayments;
+  tossPaymentsTransactions: TossPaymentsTransactionRecord[];
   telemetryEntries: TelemetryEntry[];
   audioRecording: AudioRecording | null;
 }

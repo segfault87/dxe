@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::entities::{
     AdHocPayment, AdHocPaymentWithUrl, AdhocParking, AdhocReservation, AudioRecording, Booking,
     BookingAttachment, BookingWithPayments, CashTransaction, Group, GroupWithUsers, OccupiedSlot,
-    ProductType, SelfUser, TelemetryEntry, Transaction,
+    ProductType, SelfUser, TelemetryEntry, TossPaymentsTransactionRecord, Transaction,
 };
 
 pub mod admin {
@@ -46,6 +46,7 @@ pub mod admin {
     #[serde(rename_all = "camelCase")]
     pub struct GetBookingResponse {
         pub booking: BookingWithPayments,
+        pub toss_payments_transactions: Vec<TossPaymentsTransactionRecord>,
         pub telemetry_entries: Vec<TelemetryEntry>,
         pub audio_recording: Option<AudioRecording>,
     }

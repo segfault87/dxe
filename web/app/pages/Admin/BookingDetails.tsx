@@ -6,7 +6,10 @@ import type {
   BookingWithPayments,
   TelemetryEntry,
 } from "../../types/models/booking";
-import type { Transaction } from "../../types/models/payment";
+import type {
+  TossPaymentsTransactionRecord,
+  Transaction,
+} from "../../types/models/payment";
 
 function formatPrice(price: number | null | undefined): string {
   return price == null ? "-" : `${price.toLocaleString()}원`;
@@ -59,8 +62,50 @@ function TransactionInfo({ transaction }: { transaction: Transaction | null }) {
   return <p>결제 정보가 없습니다.</p>;
 }
 
+function TossPaymentsTransactionTable({
+  records,
+}: {
+  records: TossPaymentsTransactionRecord[];
+}) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>구분</th>
+          <th>주문 ID</th>
+          <th>결제 키</th>
+          <th>금액</th>
+          <th>생성</th>
+          <th>결제 확인</th>
+          <th>환불액</th>
+          <th>환불 일시</th>
+        </tr>
+      </thead>
+      <tbody>
+        {records.map((r) => (
+          <tr key={r.id}>
+            <td>{r.kind === "BOOKING" ? "예약" : "변경"}</td>
+            <td>
+              <code>{r.id}</code>
+            </td>
+            <td>
+              <code>{r.paymentKey ?? "-"}</code>
+            </td>
+            <td>{formatPrice(r.price)}</td>
+            <td>{formatDate(r.createdAt)}</td>
+            <td>{formatDate(r.confirmedAt)}</td>
+            <td>{formatPrice(r.refundPrice)}</td>
+            <td>{formatDate(r.refundedAt)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 interface LoaderData {
   booking: BookingWithPayments;
+  tossPaymentsTransactions: TossPaymentsTransactionRecord[];
   telemetryEntries: TelemetryEntry[];
   audioRecording: AudioRecording | null;
 }
@@ -76,13 +121,15 @@ export async function clientLoader({
 
   return {
     booking: result.data.booking,
+    tossPaymentsTransactions: result.data.tossPaymentsTransactions,
     telemetryEntries: result.data.telemetryEntries,
     audioRecording: result.data.audioRecording,
   };
 }
 
 export default function BookingDetails({ loaderData }: Route.ComponentProps) {
-  const { booking, telemetryEntries, audioRecording } = loaderData;
+  const { booking, tossPaymentsTransactions, telemetryEntries, audioRecording } =
+    loaderData;
 
   return (
     <>
@@ -100,6 +147,9 @@ export default function BookingDetails({ loaderData }: Route.ComponentProps) {
       </Section>
       <Section id="transaction" title="결제 정보">
         <TransactionInfo transaction={booking.transaction} />
+        {tossPaymentsTransactions.length > 0 ? (
+          <TossPaymentsTransactionTable records={tossPaymentsTransactions} />
+        ) : null}
       </Section>
       <Section id="telemetry" title="측정 데이터">
         {telemetryEntries.map((v) => (

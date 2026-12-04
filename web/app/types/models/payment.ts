@@ -20,6 +20,19 @@ export interface TossPaymentsTransaction {
   isRefunded: boolean;
 }
 
+export type TossPaymentsTransactionKind = "BOOKING" | "AMENDMENT";
+
+export interface TossPaymentsTransactionRecord {
+  id: string;
+  kind: TossPaymentsTransactionKind;
+  paymentKey: string | null;
+  price: number;
+  createdAt: DateTime;
+  confirmedAt: DateTime | null;
+  refundPrice: number | null;
+  refundedAt: DateTime | null;
+}
+
 export interface Transaction {
   cash?: CashTransaction;
   tossPayments?: TossPaymentsTransaction;

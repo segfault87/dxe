@@ -15,7 +15,8 @@ use crate::config::{BookingConfig, TimeZoneConfig};
 use crate::middleware::datetime_injector::Now;
 use crate::models::entities::{
     AudioRecording, Booking, BookingWithPayments, CashTransaction, TelemetryEntry,
-    TossPaymentsTransaction, Transaction,
+    TossPaymentsTransaction, TossPaymentsTransactionKind, TossPaymentsTransactionRecord,
+    Transaction,
 };
 use crate::models::handlers::admin::{
     CancelBookingQuery, CancelBookingResponse, GetBookingResponse, ModifyAction,
@@ -41,15 +42,28 @@ pub async fn get(
 
     let product_id: ProductId = (*booking_id).into();
 
+    let mut toss_payments_transactions = Vec::new();
+
     let transaction = if let Some(mut transaction) =
         get_toss_payments_transaction_by_product_id(&mut tx, &product_id).await?
     {
+        toss_payments_transactions.push(TossPaymentsTransactionRecord::new(
+            transaction.clone(),
+            TossPaymentsTransactionKind::Booking,
+            &timezone_config,
+        ));
+
         let amendment_txs =
             get_toss_payments_transactions_by_booking_amentments(&mut tx, &now, &booking_id)
                 .await?;
 
         for amendment_tx in amendment_txs {
             transaction.price += amendment_tx.price;
+            toss_payments_transactions.push(TossPaymentsTransactionRecord::new(
+                amendment_tx,
+                TossPaymentsTransactionKind::Amendment,
+                &timezone_config,
+            ));
         }
 
         Some(Transaction::TossPayments(TossPaymentsTransaction::convert(
@@ -76,6 +90,7 @@ pub async fn get(
                 .finish(&booking_config, &now),
             transaction,
         },
+        toss_payments_transactions,
         telemetry_entries: telemetry_files
             .into_iter()
             .map(|v| TelemetryEntry::convert(v, &timezone_config, &now))

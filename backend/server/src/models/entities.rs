@@ -2,8 +2,8 @@ mod converters;
 
 use chrono::{DateTime, FixedOffset};
 use dxe_types::{
-    AdHocPaymentId, AdhocParkingId, AdhocReservationId, BookingAttachmentId, BookingId, GroupId,
-    SpaceId, TelemetryType, UnitId, UserId,
+    AdHocPaymentId, AdhocParkingId, AdhocReservationId, BookingAttachmentId, BookingId,
+    ForeignPaymentId, GroupId, SpaceId, TelemetryType, UnitId, UserId,
 };
 use serde::Serialize;
 
@@ -159,6 +159,45 @@ pub struct TossPaymentsTransaction {
     pub refund_price: Option<i64>,
     pub refunded_at: Option<DateTime<FixedOffset>>,
     pub is_refunded: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum TossPaymentsTransactionKind {
+    Booking,
+    Amendment,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TossPaymentsTransactionRecord {
+    pub id: ForeignPaymentId,
+    pub kind: TossPaymentsTransactionKind,
+    pub payment_key: Option<String>,
+    pub price: i64,
+    pub created_at: DateTime<FixedOffset>,
+    pub confirmed_at: Option<DateTime<FixedOffset>>,
+    pub refund_price: Option<i64>,
+    pub refunded_at: Option<DateTime<FixedOffset>>,
+}
+
+impl TossPaymentsTransactionRecord {
+    pub fn new(
+        entity: dxe_data::entities::TossPaymentsTransaction,
+        kind: TossPaymentsTransactionKind,
+        timezone: &crate::config::TimeZoneConfig,
+    ) -> Self {
+        Self {
+            id: entity.id,
+            kind,
+            payment_key: entity.payment_key,
+            price: entity.price,
+            created_at: timezone.convert(entity.created_at),
+            confirmed_at: entity.confirmed_at.map(|v| timezone.convert(v)),
+            refund_price: entity.refund_price,
+            refunded_at: entity.refunded_at.map(|v| timezone.convert(v)),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]

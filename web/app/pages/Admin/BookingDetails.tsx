@@ -6,6 +6,58 @@ import type {
   BookingWithPayments,
   TelemetryEntry,
 } from "../../types/models/booking";
+import type { Transaction } from "../../types/models/payment";
+
+function formatPrice(price: number | null | undefined): string {
+  return price == null ? "-" : `${price.toLocaleString()}원`;
+}
+
+function formatDate(date: string | null | undefined): string {
+  return date ? new Date(date).toLocaleString() : "-";
+}
+
+function TransactionInfo({ transaction }: { transaction: Transaction | null }) {
+  if (transaction?.cash) {
+    const tx = transaction.cash;
+    return (
+      <ul>
+        <li>결제 수단 : 계좌이체</li>
+        <li>입금자명 : {tx.depositorName}</li>
+        <li>금액 : {formatPrice(tx.price)}</li>
+        <li>입금 확인 : {formatDate(tx.confirmedAt)}</li>
+        <li>환불 요청 : {tx.isRefundRequested ? "예" : "아니오"}</li>
+        {tx.isRefundRequested || tx.isRefunded ? (
+          <>
+            <li>환불 계좌 : {tx.refundAccount ?? "-"}</li>
+            <li>환불액 : {formatPrice(tx.refundPrice)}</li>
+            <li>환불 일시 : {formatDate(tx.refundedAt)}</li>
+          </>
+        ) : null}
+        <li>환불 완료 : {tx.isRefunded ? "예" : "아니오"}</li>
+      </ul>
+    );
+  }
+
+  if (transaction?.tossPayments) {
+    const tx = transaction.tossPayments;
+    return (
+      <ul>
+        <li>결제 수단 : 토스페이먼츠</li>
+        <li>금액 : {formatPrice(tx.price)}</li>
+        <li>결제 확인 : {formatDate(tx.confirmedAt)}</li>
+        {tx.isRefunded ? (
+          <>
+            <li>환불액 : {formatPrice(tx.refundPrice)}</li>
+            <li>환불 일시 : {formatDate(tx.refundedAt)}</li>
+          </>
+        ) : null}
+        <li>환불 완료 : {tx.isRefunded ? "예" : "아니오"}</li>
+      </ul>
+    );
+  }
+
+  return <p>결제 정보가 없습니다.</p>;
+}
 
 interface LoaderData {
   booking: BookingWithPayments;
@@ -45,6 +97,9 @@ export default function BookingDetails({ loaderData }: Route.ComponentProps) {
           <li>고객명 : {booking.booking.customer.name}</li>
           <li>상태 : {booking.booking.status}</li>
         </ul>
+      </Section>
+      <Section id="transaction" title="결제 정보">
+        <TransactionInfo transaction={booking.transaction} />
       </Section>
       <Section id="telemetry" title="측정 데이터">
         {telemetryEntries.map((v) => (

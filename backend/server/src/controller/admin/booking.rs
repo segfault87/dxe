@@ -41,9 +41,17 @@ pub async fn get(
 
     let product_id: ProductId = (*booking_id).into();
 
-    let transaction = if let Some(transaction) =
+    let transaction = if let Some(mut transaction) =
         get_toss_payments_transaction_by_product_id(&mut tx, &product_id).await?
     {
+        let amendment_txs =
+            get_toss_payments_transactions_by_booking_amentments(&mut tx, &now, &booking_id)
+                .await?;
+
+        for amendment_tx in amendment_txs {
+            transaction.price += amendment_tx.price;
+        }
+
         Some(Transaction::TossPayments(TossPaymentsTransaction::convert(
             transaction,
             &timezone_config,

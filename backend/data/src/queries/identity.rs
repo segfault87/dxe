@@ -6,6 +6,7 @@ use sqlx::SqliteConnection;
 
 use crate::Error;
 use crate::entities::{Group, Identity, IdentityDiscriminator, User, UserPlainCredential};
+use crate::pagination::PageCursor;
 
 pub async fn get_identity(
     connection: &mut SqliteConnection,
@@ -198,9 +199,38 @@ pub async fn get_groups_by_owner(
 pub async fn get_all_groups_associated_with_members(
     connection: &mut SqliteConnection,
     now: &DateTime<Utc>,
+    page: &PageCursor<GroupId>,
+    limit: i64,
 ) -> Result<Vec<(Group, Vec<User>)>, Error> {
+    let (cursor_time, cursor_id, backward) = page.binds();
+
     let rows = sqlx::query!(
         r#"
+        WITH "page" AS (
+            SELECT g.id
+            FROM "group" "g"
+            WHERE
+                (g.deleted_at IS NULL OR g.deleted_at < ?1) AND
+                EXISTS (
+                    SELECT 1
+                    FROM group_association "pga"
+                    JOIN user "pu" ON pga.user_id = pu.id
+                    WHERE
+                        pga.group_id = g.id AND
+                        (pu.deactivated_at IS NULL OR pu.deactivated_at < ?1)
+                ) AND
+                (
+                    ?3 IS NULL OR
+                    (?5 = 0 AND (g.created_at, g.id) < (?3, ?4)) OR
+                    (?5 = 1 AND (g.created_at, g.id) > (?3, ?4))
+                )
+            ORDER BY
+                CASE WHEN ?5 = 0 THEN g.created_at END DESC,
+                CASE WHEN ?5 = 0 THEN g.id END DESC,
+                CASE WHEN ?5 = 1 THEN g.created_at END ASC,
+                CASE WHEN ?5 = 1 THEN g.id END ASC
+            LIMIT ?2
+        )
         SELECT
             g.id AS "g_id: GroupId",
             g.name AS "g_name",
@@ -215,21 +245,28 @@ pub async fn get_all_groups_associated_with_members(
             u.created_at AS "u_created_at: DateTime<Utc>",
             u.deactivated_at AS "u_deactivated_at: DateTime<Utc>",
             u.license_plate_number AS "u_license_plate_number"
-        FROM "group" "g"
+        FROM "page" "p"
+        JOIN "group" "g" ON g.id = p.id
         JOIN group_association "ga" ON g.id = ga.group_id
         JOIN user "u" ON ga.user_id = u.id
         WHERE
-            (g.deleted_at IS NULL OR g.deleted_at < ?1) AND
             (u.deactivated_at IS NULL OR u.deactivated_at < ?1)
+        ORDER BY g.created_at DESC, g.id DESC
         "#,
         now,
+        limit,
+        cursor_time,
+        cursor_id,
+        backward,
     )
     .fetch_all(&mut *connection)
     .await?;
 
+    let mut order = Vec::new();
     let mut result = HashMap::new();
     for row in rows {
         let (_, users) = result.entry(row.g_id).or_insert_with(|| {
+            order.push(row.g_id);
             (
                 Group {
                     id: row.g_id,
@@ -254,7 +291,10 @@ pub async fn get_all_groups_associated_with_members(
         });
     }
 
-    Ok(result.into_values().collect())
+    Ok(order
+        .into_iter()
+        .filter_map(|id| result.remove(&id))
+        .collect())
 }
 
 pub async fn get_groups_associated_with_members(

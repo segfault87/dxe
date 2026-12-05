@@ -4,6 +4,7 @@ use sqlx::{Executor, QueryBuilder, SqliteConnection};
 
 use crate::Error;
 use crate::entities::{IdentityDiscriminator, User, UserCashPaymentInformation};
+use crate::pagination::PageCursor;
 
 pub async fn create_user(
     connection: &mut SqliteConnection,
@@ -101,8 +102,14 @@ pub async fn get_user_by_foreign_id(
     .await?)
 }
 
-pub async fn get_users(executor: &mut SqliteConnection) -> Result<Vec<User>, Error> {
-    Ok(sqlx::query_as!(
+pub async fn get_users(
+    executor: &mut SqliteConnection,
+    page: &PageCursor<UserId>,
+    limit: i64,
+) -> Result<Vec<User>, Error> {
+    let (cursor_time, cursor_id, backward) = page.binds();
+
+    let mut users = sqlx::query_as!(
         User,
         r#"
         SELECT
@@ -114,11 +121,30 @@ pub async fn get_users(executor: &mut SqliteConnection) -> Result<Vec<User>, Err
             deactivated_at AS "deactivated_at: _",
             license_plate_number
         FROM user
-        ORDER BY created_at DESC
+        WHERE
+            ?2 IS NULL OR
+            (?4 = 0 AND (created_at, id) < (?2, ?3)) OR
+            (?4 = 1 AND (created_at, id) > (?2, ?3))
+        ORDER BY
+            CASE WHEN ?4 = 0 THEN created_at END DESC,
+            CASE WHEN ?4 = 0 THEN id END DESC,
+            CASE WHEN ?4 = 1 THEN created_at END ASC,
+            CASE WHEN ?4 = 1 THEN id END ASC
+        LIMIT ?1
         "#,
+        limit,
+        cursor_time,
+        cursor_id,
+        backward,
     )
     .fetch_all(executor)
-    .await?)
+    .await?;
+
+    if backward {
+        users.reverse();
+    }
+
+    Ok(users)
 }
 
 pub async fn update_user(

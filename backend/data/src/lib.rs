@@ -2,6 +2,7 @@
 
 pub mod entities;
 mod error;
+pub mod pagination;
 pub mod queries;
 pub mod utils;
 

@@ -1,5 +1,6 @@
 use actix_web::web;
 use chrono::{DateTime, TimeDelta};
+use dxe_data::pagination::Cursor;
 use dxe_data::queries::booking::{
     get_bookings_with_pending_cash_payment, get_bookings_with_pending_cash_refunds,
     get_complete_bookings, get_confirmed_bookings,
@@ -12,6 +13,9 @@ use crate::models::entities::{Booking, BookingWithPayments, CashTransaction, Tra
 use crate::models::handlers::admin::{GetBookingsQuery, GetBookingsResponse, GetBookingsType};
 use crate::models::{Error, IntoView};
 use crate::utils::datetime::is_in_effect;
+use crate::utils::pagination::PageRequest;
+
+const DEFAULT_LIMIT: i64 = 30;
 
 pub async fn get(
     now: Now,
@@ -28,18 +32,40 @@ pub async fn get(
         .date_to
         .map(|v| v.to_utc())
         .unwrap_or(now.to_utc() + TimeDelta::days(365));
-    let offset = query.offset.unwrap_or(0);
-    let limit = query.limit.unwrap_or(30);
+    let offset = 0;
+    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
 
     let mut connection = database.acquire().await?;
 
+    let mut prev_cursor = None;
+    let mut next_cursor = None;
+
     let mut bookings: Vec<_> = match query.r#type {
         GetBookingsType::Complete => {
-            get_complete_bookings(&mut connection, &now, &date_from, &date_to, offset, limit)
-                .await?
-                .into_iter()
-                .map(|v| (v, None))
-                .collect()
+            let request = PageRequest::parse(
+                query.after.as_deref(),
+                query.before.as_deref(),
+                query.limit,
+                DEFAULT_LIMIT,
+            )?;
+
+            let bookings = get_complete_bookings(
+                &mut connection,
+                &now,
+                &date_from,
+                &date_to,
+                &request.cursor,
+                request.fetch_limit(),
+            )
+            .await?;
+            let page = request.finish(bookings, |v| Cursor {
+                time: v.time_to,
+                id: v.id,
+            });
+            prev_cursor = page.prev_cursor;
+            next_cursor = page.next_cursor;
+
+            page.items.into_iter().map(|v| (v, None)).collect()
         }
         GetBookingsType::Pending => get_bookings_with_pending_cash_payment(
             &mut connection,
@@ -124,5 +150,7 @@ pub async fn get(
                 })
             })
             .collect::<Result<_, _>>()?,
+        prev_cursor,
+        next_cursor,
     }))
 }

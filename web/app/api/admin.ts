@@ -1,5 +1,6 @@
 import API from "../api";
 import { toUtcIso8601 } from "../lib/datetime";
+import type { PageParams } from "../lib/pagination";
 import type {
   CancelBookingResponse,
   CreateAdHocPaymentRequest,
@@ -32,12 +33,28 @@ const getBooking = (bookingId: BookingId) => {
   return API.get<GetBookingResponse>(`/admin/booking/${bookingId}`);
 };
 
+const pageQuery = (page?: PageParams) => {
+  const params = new URLSearchParams();
+  if (page?.limit) {
+    params.set("limit", page.limit.toString());
+  }
+  if (page?.after) {
+    params.set("after", page.after);
+  }
+  if (page?.before) {
+    params.set("before", page.before);
+  }
+  return params.toString();
+};
+
+const withQuery = (path: string, query: string) =>
+  query ? `${path}?${query}` : path;
+
 const getBookings = (
   type: "complete" | "confirmed" | "pending" | "refund_pending" | "canceled",
   dateFrom?: Date,
   dateTo?: Date,
-  limit?: number,
-  offset?: number,
+  page?: PageParams,
 ) => {
   let query = `type=${type}`;
   if (dateFrom) {
@@ -46,11 +63,9 @@ const getBookings = (
   if (dateTo) {
     query += `&date_to=${encodeURIComponent(toUtcIso8601(dateTo))}`;
   }
-  if (limit) {
-    query += `&limit=${limit}`;
-  }
-  if (offset) {
-    query += `&offset=${offset}`;
+  const paging = pageQuery(page);
+  if (paging) {
+    query += `&${paging}`;
   }
 
   return API.get<GetBookingsResponse>(`/admin/bookings?${query}`);
@@ -60,13 +75,47 @@ const createBooking = (data: CreateBookingRequest) => {
   return API.post<CreateBookingResponse>("/admin/bookings", data);
 };
 
-const getUsers = () => {
-  return API.get<GetUsersResponse>("/admin/users");
+const getUsers = (page?: PageParams) => {
+  return API.get<GetUsersResponse>(withQuery("/admin/users", pageQuery(page)));
 };
 
-const getGroups = () => {
-  return API.get<GetGroupsResponse>("/admin/groups");
+const getGroups = (page?: PageParams) => {
+  return API.get<GetGroupsResponse>(
+    withQuery("/admin/groups", pageQuery(page)),
+  );
 };
+
+// Server-side maximum page size.
+const MAX_PAGE_SIZE = 100;
+
+async function fetchAllPages<T>(
+  fetchPage: (
+    page: PageParams,
+  ) => Promise<{ items: T[]; nextCursor: string | null }>,
+): Promise<T[]> {
+  const items: T[] = [];
+  let after: string | undefined;
+  do {
+    const page = await fetchPage({ limit: MAX_PAGE_SIZE, after });
+    items.push(...page.items);
+    after = page.nextCursor ?? undefined;
+  } while (after);
+  return items;
+}
+
+/** Every user, for pickers; walks all pages. */
+const getAllUsers = () =>
+  fetchAllPages(async (page) => {
+    const { data } = await getUsers(page);
+    return { items: data.users, nextCursor: data.nextCursor };
+  });
+
+/** Every group, for pickers; walks all pages. */
+const getAllGroups = () =>
+  fetchAllPages(async (page) => {
+    const { data } = await getGroups(page);
+    return { items: data.groups, nextCursor: data.nextCursor };
+  });
 
 const modifyBooking = (bookingId: BookingId, data: ModifyBookingRequest) => {
   return API.put<ModifyBookingResponse>(`/admin/booking/${bookingId}`, data);
@@ -129,6 +178,8 @@ const AdminService = {
   getBookings,
   getUsers,
   getGroups,
+  getAllUsers,
+  getAllGroups,
   modifyBooking,
   getAdhocReservations,
   createAdhocReservation,

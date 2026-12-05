@@ -24,14 +24,14 @@ export async function clientLoader({
   try {
     const [payments, users, groups] = await Promise.all([
       AdminService.getAdHocPayments(),
-      AdminService.getUsers(),
-      AdminService.getGroups(),
+      AdminService.getAllUsers(),
+      AdminService.getAllGroups(),
     ]);
 
     return {
       payments: payments.data.payments,
-      users: users.data.users,
-      groups: groups.data.groups,
+      users,
+      groups,
     };
   } catch (error) {
     throw loaderErrorHandler(error, request.url);

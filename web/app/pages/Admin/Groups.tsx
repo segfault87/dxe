@@ -1,9 +1,14 @@
 import type { Route } from "./+types/Groups";
 import AdminService from "../../api/admin";
+import Pagination from "../../components/Pagination";
 import { loaderErrorHandler } from "../../lib/error";
+import { pageParamsFromUrl } from "../../lib/pagination";
+import type { PageCursors } from "../../types/handlers/admin";
 import type { GroupWithUsers } from "../../types/models/group";
 
-interface LoaderData {
+const ITEMS_PER_PAGE = 30;
+
+interface LoaderData extends PageCursors {
   groups: GroupWithUsers[];
 }
 
@@ -11,10 +16,14 @@ export async function clientLoader({
   request,
 }: Route.ClientLoaderArgs): Promise<LoaderData> {
   try {
-    const result = await AdminService.getGroups();
+    const result = await AdminService.getGroups(
+      pageParamsFromUrl(request.url, ITEMS_PER_PAGE),
+    );
 
     return {
       groups: result.data.groups,
+      prevCursor: result.data.prevCursor,
+      nextCursor: result.data.nextCursor,
     };
   } catch (error) {
     throw loaderErrorHandler(error, request.url);
@@ -22,7 +31,7 @@ export async function clientLoader({
 }
 
 export default function PendingBookings({ loaderData }: Route.ComponentProps) {
-  const { groups } = loaderData;
+  const { groups, prevCursor, nextCursor } = loaderData;
 
   return (
     <>
@@ -51,6 +60,7 @@ export default function PendingBookings({ loaderData }: Route.ComponentProps) {
           </tr>
         ))}
       </table>
+      <Pagination prevCursor={prevCursor} nextCursor={nextCursor} />
     </>
   );
 }

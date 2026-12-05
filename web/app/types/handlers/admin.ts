@@ -30,7 +30,12 @@ export interface GetBookingResponse {
   audioRecording: AudioRecording | null;
 }
 
-export interface GetBookingsResponse {
+export interface PageCursors {
+  prevCursor: string | null;
+  nextCursor: string | null;
+}
+
+export interface GetBookingsResponse extends PageCursors {
   bookings: BookingWithPayments[];
 }
 
@@ -80,11 +85,11 @@ export interface CreateBookingResponse {
   cashTransaction: CashTransaction | null;
 }
 
-export interface GetGroupsResponse {
+export interface GetGroupsResponse extends PageCursors {
   groups: GroupWithUsers[];
 }
 
-export interface GetUsersResponse {
+export interface GetUsersResponse extends PageCursors {
   users: SelfUser[];
 }
 

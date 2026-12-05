@@ -1,0 +1,92 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        WITH \"page\" AS (\n            SELECT g.id\n            FROM \"group\" \"g\"\n            WHERE\n                (g.deleted_at IS NULL OR g.deleted_at < ?1) AND\n                EXISTS (\n                    SELECT 1\n                    FROM group_association \"pga\"\n                    JOIN user \"pu\" ON pga.user_id = pu.id\n                    WHERE\n                        pga.group_id = g.id AND\n                        (pu.deactivated_at IS NULL OR pu.deactivated_at < ?1)\n                ) AND\n                (\n                    ?3 IS NULL OR\n                    (?5 = 0 AND (g.created_at, g.id) < (?3, ?4)) OR\n                    (?5 = 1 AND (g.created_at, g.id) > (?3, ?4))\n                )\n            ORDER BY\n                CASE WHEN ?5 = 0 THEN g.created_at END DESC,\n                CASE WHEN ?5 = 0 THEN g.id END DESC,\n                CASE WHEN ?5 = 1 THEN g.created_at END ASC,\n                CASE WHEN ?5 = 1 THEN g.id END ASC\n            LIMIT ?2\n        )\n        SELECT\n            g.id AS \"g_id: GroupId\",\n            g.name AS \"g_name\",\n            g.owner_id AS \"g_owner_id: UserId\",\n            g.is_open AS \"g_is_open: bool\",\n            g.created_at AS \"g_created_at: DateTime<Utc>\",\n            g.deleted_at AS \"g_deleted_at: DateTime<Utc>\",\n            u.id AS \"u_id: UserId\",\n            u.provider AS \"u_provider: IdentityProvider\",\n            u.foreign_id AS \"u_foreign_id\",\n            u.name AS \"u_name\",\n            u.created_at AS \"u_created_at: DateTime<Utc>\",\n            u.deactivated_at AS \"u_deactivated_at: DateTime<Utc>\",\n            u.license_plate_number AS \"u_license_plate_number\"\n        FROM \"page\" \"p\"\n        JOIN \"group\" \"g\" ON g.id = p.id\n        JOIN group_association \"ga\" ON g.id = ga.group_id\n        JOIN user \"u\" ON ga.user_id = u.id\n        WHERE\n            (u.deactivated_at IS NULL OR u.deactivated_at < ?1)\n        ORDER BY g.created_at DESC, g.id DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "g_id: GroupId",
+        "ordinal": 0,
+        "type_info": "Blob"
+      },
+      {
+        "name": "g_name",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "g_owner_id: UserId",
+        "ordinal": 2,
+        "type_info": "Blob"
+      },
+      {
+        "name": "g_is_open: bool",
+        "ordinal": 3,
+        "type_info": "Bool"
+      },
+      {
+        "name": "g_created_at: DateTime<Utc>",
+        "ordinal": 4,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "g_deleted_at: DateTime<Utc>",
+        "ordinal": 5,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "u_id: UserId",
+        "ordinal": 6,
+        "type_info": "Blob"
+      },
+      {
+        "name": "u_provider: IdentityProvider",
+        "ordinal": 7,
+        "type_info": "Text"
+      },
+      {
+        "name": "u_foreign_id",
+        "ordinal": 8,
+        "type_info": "Text"
+      },
+      {
+        "name": "u_name",
+        "ordinal": 9,
+        "type_info": "Text"
+      },
+      {
+        "name": "u_created_at: DateTime<Utc>",
+        "ordinal": 10,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "u_deactivated_at: DateTime<Utc>",
+        "ordinal": 11,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "u_license_plate_number",
+        "ordinal": 12,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "abf0b49986c3804900d916d7ed014703dcbe00cc3c99dc56394ea7f7fdaf4e35"
+}

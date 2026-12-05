@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import type { NavigateFunction } from "react-router";
 
 import type { Route } from "./+types/ConfirmedBookings";
@@ -59,7 +59,9 @@ export default function PendingBookings({ loaderData }: Route.ComponentProps) {
         </tr>
         {bookings.map((e) => (
           <tr key={e.booking.id}>
-            <td>{e.booking.id}</td>
+            <td>
+              <Link to={`/admin/booking/${e.booking.id}`}>{e.booking.id}</Link>
+            </td>
             <td>{e.booking.customer.name}</td>
             <td>{e.booking.holder.name}</td>
             <td>{new Date(e.booking.bookingStart).toLocaleString()}</td>

@@ -24,14 +24,14 @@ export async function clientLoader({
 }: Route.ClientLoaderArgs): Promise<LoaderData> {
   try {
     const [users, groups, attachments] = await Promise.all([
-      AdminService.getUsers(),
-      AdminService.getGroups(),
+      AdminService.getAllUsers(),
+      AdminService.getAllGroups(),
       BookingService.getAttachments(),
     ]);
 
     return {
-      users: users.data.users,
-      groups: groups.data.groups,
+      users,
+      groups,
       attachments: attachments.data.attachments,
     };
   } catch (error) {

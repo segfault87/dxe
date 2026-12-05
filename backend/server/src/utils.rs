@@ -1,6 +1,7 @@
 pub mod aes;
 pub mod csv;
 pub mod datetime;
+pub mod pagination;
 pub mod session;
 
 pub fn mask_identity(identity: String) -> String {

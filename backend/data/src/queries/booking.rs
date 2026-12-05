@@ -14,6 +14,7 @@ use crate::entities::{
     CashTransaction, Group, Identity, IdentityDiscriminator, OccupiedSlot, Product,
     ProductDiscriminator, TelemetryFile, User,
 };
+use crate::pagination::PageCursor;
 use crate::queries::payment::get_adhoc_payment;
 use crate::queries::unit::is_unit_enabled;
 use crate::utils::is_in_effect;
@@ -1128,9 +1129,11 @@ pub async fn get_complete_bookings(
     now: &DateTime<Utc>,
     date_from: &DateTime<Utc>,
     date_to: &DateTime<Utc>,
-    offset: i64,
+    page: &PageCursor<BookingId>,
     limit: i64,
 ) -> Result<Vec<Booking>, Error> {
+    let (cursor_time, cursor_id, backward) = page.binds();
+
     let mut bookings = sqlx::query!(
         r#"
         SELECT
@@ -1173,15 +1176,26 @@ pub async fn get_complete_bookings(
             b.confirmed_at < ?1 AND
             (b.canceled_at IS NULL OR b.canceled_at >= ?1) AND
             b.time_to < ?1 AND
-            b.time_to >= ?2 AND b.time_from < ?3
-        ORDER BY b.time_to DESC
-        LIMIT ?4 OFFSET ?5
+            b.time_to >= ?2 AND b.time_from < ?3 AND
+            (
+                ?5 IS NULL OR
+                (?7 = 0 AND (b.time_to, b.id) < (?5, ?6)) OR
+                (?7 = 1 AND (b.time_to, b.id) > (?5, ?6))
+            )
+        ORDER BY
+            CASE WHEN ?7 = 0 THEN b.time_to END DESC,
+            CASE WHEN ?7 = 0 THEN b.id END DESC,
+            CASE WHEN ?7 = 1 THEN b.time_to END ASC,
+            CASE WHEN ?7 = 1 THEN b.id END ASC
+        LIMIT ?4
         "#,
         now,
         date_from,
         date_to,
         limit,
-        offset,
+        cursor_time,
+        cursor_id,
+        backward,
     )
     .fetch_all(&mut *connection)
     .await?
@@ -1233,6 +1247,10 @@ pub async fn get_complete_bookings(
         })
     })
     .collect::<Result<Vec<_>, Error>>()?;
+
+    if backward {
+        bookings.reverse();
+    }
 
     populate_booking_attachments(&mut *connection, bookings.iter_mut()).await?;
 

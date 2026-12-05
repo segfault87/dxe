@@ -33,13 +33,24 @@ pub mod admin {
         pub date_from: Option<DateTime<FixedOffset>>,
         pub date_to: Option<DateTime<FixedOffset>>,
         pub limit: Option<i64>,
-        pub offset: Option<i64>,
+        pub after: Option<String>,
+        pub before: Option<String>,
     }
 
     #[derive(Debug, Serialize)]
     #[serde(rename_all = "camelCase")]
     pub struct GetBookingsResponse {
         pub bookings: Vec<BookingWithPayments>,
+        pub prev_cursor: Option<String>,
+        pub next_cursor: Option<String>,
+    }
+
+    #[derive(Debug, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub struct PageQuery {
+        pub limit: Option<i64>,
+        pub after: Option<String>,
+        pub before: Option<String>,
     }
 
     #[derive(Debug, Serialize)]
@@ -134,12 +145,16 @@ pub mod admin {
     #[serde(rename_all = "camelCase")]
     pub struct GetGroupsResponse {
         pub groups: Vec<GroupWithUsers>,
+        pub prev_cursor: Option<String>,
+        pub next_cursor: Option<String>,
     }
 
     #[derive(Debug, Serialize)]
     #[serde(rename_all = "camelCase")]
     pub struct GetUsersResponse {
         pub users: Vec<SelfUser>,
+        pub prev_cursor: Option<String>,
+        pub next_cursor: Option<String>,
     }
 
     #[derive(Debug, Deserialize)]

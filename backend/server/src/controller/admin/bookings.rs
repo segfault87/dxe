@@ -96,7 +96,7 @@ pub async fn get(
     };
 
     match query.r#type {
-        GetBookingsType::Confirmed => bookings.sort_by(|a, b| a.0.time_from.cmp(&b.0.time_from)),
+        GetBookingsType::Confirmed => bookings.sort_by_key(|v| v.0.time_from),
         GetBookingsType::Canceled => bookings.sort_by(|a, b| {
             b.0.canceled_at
                 .unwrap_or_default()

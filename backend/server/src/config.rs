@@ -89,7 +89,7 @@ pub struct BookingConfig {
 
 impl BookingConfig {
     pub fn sanitize(&mut self) {
-        self.refund_rates.sort_by(|a, b| b.0.cmp(&a.0));
+        self.refund_rates.sort_by_key(|v| std::cmp::Reverse(v.0));
     }
 
     pub fn is_in_buffer(

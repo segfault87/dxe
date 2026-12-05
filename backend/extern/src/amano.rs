@@ -14,10 +14,13 @@ const PATH_GET: &str = "/discount/registration/getForDiscount";
 const PATH_EXEMPTION: &str = "/discount/registration/save";
 
 pub struct AmanoClient {
-    client: reqwest::Client,
-
     url_base: Url,
     lot_id: String,
+    sessions: Vec<AmanoSession>,
+}
+
+struct AmanoSession {
+    client: reqwest::Client,
     user_id: String,
     hashed_password: String,
 }
@@ -38,31 +41,46 @@ pub enum CarParkExemptionResult {
 impl AmanoClient {
     pub fn new(config: &impl AmanoConfig) -> Self {
         Self {
-            client: reqwest::ClientBuilder::new()
-                .redirect(Policy::none())
-                .cookie_store(true)
-                .build()
-                .unwrap(),
-
             url_base: config.url_base().clone(),
             lot_id: config.lot_id().to_owned(),
-            user_id: config.user_id().to_owned(),
-            hashed_password: config.hashed_password().to_owned(),
+            sessions: config
+                .credentials()
+                .iter()
+                .map(|credential| AmanoSession {
+                    client: reqwest::ClientBuilder::new()
+                        .redirect(Policy::none())
+                        .cookie_store(true)
+                        .build()
+                        .unwrap(),
+                    user_id: credential.user_id().to_owned(),
+                    hashed_password: credential.hashed_password().to_owned(),
+                })
+                .collect(),
         }
     }
 
-    async fn refresh_session_if_required(&self) -> Result<(), Error> {
+    pub fn credential_count(&self) -> usize {
+        self.sessions.len()
+    }
+
+    pub fn user_id(&self, credential_index: usize) -> Option<&str> {
+        self.sessions
+            .get(credential_index)
+            .map(|session| session.user_id.as_str())
+    }
+
+    async fn refresh_session_if_required(&self, session: &AmanoSession) -> Result<(), Error> {
         let mut url = self.url_base.clone();
         url.set_path(PATH_LOGIN);
 
-        let result = self.client.get(url.clone()).send().await?;
+        let result = session.client.get(url.clone()).send().await?;
         if result.status() == StatusCode::OK {
-            let login_response = self
+            let login_response = session
                 .client
                 .post(url)
                 .form(&HashMap::from([
-                    ("userId", self.user_id.clone()),
-                    ("userPwd", self.hashed_password.clone()),
+                    ("userId", session.user_id.clone()),
+                    ("userPwd", session.hashed_password.clone()),
                 ]))
                 .send()
                 .await?;
@@ -77,9 +95,15 @@ impl AmanoClient {
 
     pub async fn exempt(
         &self,
+        credential_index: usize,
         license_plate_number: &str,
     ) -> Result<CarParkExemptionResult, Error> {
-        self.refresh_session_if_required().await?;
+        let session = self
+            .sessions
+            .get(credential_index)
+            .ok_or(Error::InvalidCredentialIndex(credential_index))?;
+
+        self.refresh_session_if_required(session).await?;
 
         let yesterday = Local::now() - TimeDelta::days(1);
         let search_from = yesterday.format("%Y%m%d").to_string();
@@ -96,7 +120,7 @@ impl AmanoClient {
             .rev()
             .collect::<String>();
 
-        let mut request = self
+        let mut request = session
             .client
             .post(list_url.clone())
             .form(&HashMap::from([
@@ -107,7 +131,7 @@ impl AmanoClient {
             .build()?;
         *request.headers_mut().get_mut(CONTENT_TYPE).unwrap() =
             HeaderValue::from_static("application/x-www-form-urlencoded; charset=UTF-8");
-        let result = self.client.execute(request).await?;
+        let result = session.client.execute(request).await?;
 
         let json_body: Vec<serde_json::Map<String, serde_json::Value>> = result.json().await?;
         let mut found_entry: Option<&serde_json::Map<String, serde_json::Value>> = None;
@@ -147,7 +171,7 @@ impl AmanoClient {
             .parse::<i32>()
             .map_err(|_| Error::InvalidJsonType("dscnt_cnt"))?;
 
-        if discount_count > 0 {
+        if discount_count > credential_index as i32 {
             return Ok(CarParkExemptionResult::AlreadyApplied { entry_date, fuzzy });
         }
 
@@ -167,19 +191,19 @@ impl AmanoClient {
         let mut get_url = self.url_base.clone();
         get_url.set_path(PATH_GET);
 
-        let mut request = self
+        let mut request = session
             .client
             .post(get_url.clone())
             .form(&HashMap::from([
                 ("id", pe_id.to_owned()),
                 ("iCardType", card_type.clone()),
-                ("member_id", self.user_id.clone()),
+                ("member_id", session.user_id.clone()),
                 ("startDate", search_from.clone()),
             ]))
             .build()?;
         *request.headers_mut().get_mut(CONTENT_TYPE).unwrap() =
             HeaderValue::from_static("application/x-www-form-urlencoded; charset=UTF-8");
-        let result = self.client.execute(request).await?;
+        let result = session.client.execute(request).await?;
 
         let details_data: serde_json::Map<String, serde_json::Value> = result.json().await?;
         let list_discount_type = details_data
@@ -232,7 +256,7 @@ impl AmanoClient {
         let mut exemption_url = self.url_base.clone();
         exemption_url.set_path(PATH_EXEMPTION);
 
-        let mut request = self
+        let mut request = session
             .client
             .post(exemption_url)
             .form(&HashMap::from([
@@ -247,7 +271,7 @@ impl AmanoClient {
             .build()?;
         *request.headers_mut().get_mut(CONTENT_TYPE).unwrap() =
             HeaderValue::from_static("application/x-www-form-urlencoded; charset=UTF-8");
-        let exemption_result = self.client.execute(request).await?;
+        let exemption_result = session.client.execute(request).await?;
 
         if exemption_result.status() != StatusCode::OK {
             Err(Error::ExemptionFailed(exemption_result.status()))
@@ -258,8 +282,14 @@ impl AmanoClient {
 }
 
 pub trait AmanoConfig {
+    type Credential: AmanoCredential;
+
     fn url_base(&self) -> &Url;
     fn lot_id(&self) -> &str;
+    fn credentials(&self) -> &[Self::Credential];
+}
+
+pub trait AmanoCredential {
     fn user_id(&self) -> &str;
     fn hashed_password(&self) -> &str;
 }
@@ -280,6 +310,8 @@ pub enum Error {
     NoFreeDiscountFound,
     #[error("Failed to apply exemption")]
     ExemptionFailed(StatusCode),
+    #[error("Invalid credential index: {0}")]
+    InvalidCredentialIndex(usize),
     #[error("Invalid entry date: {0}")]
     InvalidEntryDate(i64),
 }

@@ -16,7 +16,7 @@ pub async fn post(
     let mut tx = database.begin().await?;
 
     let _ =
-        create_or_update_mixer_config(&mut *tx, &now, body.identity_id, &body.unit_id, &body.prefs)
+        create_or_update_mixer_config(&mut tx, &now, body.identity_id, &body.unit_id, &body.prefs)
             .await?;
 
     tx.commit().await?;
@@ -30,7 +30,7 @@ pub async fn get(
 ) -> Result<web::Json<GetMixerConfigResponse>, Error> {
     let mut conn = database.acquire().await?;
 
-    let result = get_mixer_config(&mut *conn, query.identity_id, &query.unit_id).await?;
+    let result = get_mixer_config(&mut conn, query.identity_id, &query.unit_id).await?;
 
     Ok(web::Json(GetMixerConfigResponse {
         prefs: result.map(|v| v.data.0),

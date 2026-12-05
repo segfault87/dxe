@@ -13,6 +13,17 @@ where
     Ok(TimeDelta::seconds(value))
 }
 
+pub fn deserialize_time_delta_seconds_pair<'de, D>(
+    deserializer: D,
+) -> Result<(TimeDelta, TimeDelta), D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let (a, b) = <(i64, i64)>::deserialize(deserializer)?;
+
+    Ok((TimeDelta::seconds(a), TimeDelta::seconds(b)))
+}
+
 pub fn deserialize_time_delta_seconds_optional<'de, D>(
     deserializer: D,
 ) -> Result<Option<TimeDelta>, D::Error>

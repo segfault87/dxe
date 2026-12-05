@@ -13,17 +13,20 @@ use dxe_types::{SpaceId, UnitId};
 use serde::Deserialize;
 
 use crate::types::{DeviceId, EventId, PublishKey};
-use crate::utils::deserializers::deserialize_time_delta_seconds;
+use crate::utils::deserializers::{
+    deserialize_time_delta_seconds, deserialize_time_delta_seconds_pair,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct AmanoConfig {
     pub url_base: url::Url,
     pub lot_id: String,
-    pub user_id: String,
-    pub hashed_password: String,
+    pub credentials: Vec<AmanoCredentialConfig>,
 }
 
 impl dxe_extern::amano::AmanoConfig for AmanoConfig {
+    type Credential = AmanoCredentialConfig;
+
     fn url_base(&self) -> &url::Url {
         &self.url_base
     }
@@ -32,6 +35,20 @@ impl dxe_extern::amano::AmanoConfig for AmanoConfig {
         &self.lot_id
     }
 
+    fn credentials(&self) -> &[AmanoCredentialConfig] {
+        &self.credentials
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AmanoCredentialConfig {
+    pub user_id: String,
+    pub hashed_password: String,
+    #[serde(deserialize_with = "deserialize_time_delta_seconds_pair")]
+    pub time_offset: (TimeDelta, TimeDelta),
+}
+
+impl dxe_extern::amano::AmanoCredential for AmanoCredentialConfig {
     fn user_id(&self) -> &str {
         &self.user_id
     }

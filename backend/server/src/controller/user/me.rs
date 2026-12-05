@@ -46,7 +46,7 @@ pub async fn get(
 
     let mut bookings =
         get_bookings_by_user_id(&mut tx, &now, &session.user_id, &now, false).await?;
-    bookings.sort_by(|a, b| a.time_from.cmp(&b.time_from));
+    bookings.sort_by_key(|v| v.time_from);
 
     let mut active_bookings = HashMap::new();
     let mut pending_bookings: HashMap<UnitId, Vec<Booking>> = HashMap::new();

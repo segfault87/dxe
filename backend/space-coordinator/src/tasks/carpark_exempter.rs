@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use dxe_s2s_shared::entities::BookingWithUsers;
 use dxe_s2s_shared::handlers::GetAdhocParkingsResponse;
-use dxe_types::BookingId;
+use dxe_types::{BookingId, UnitId};
 use parking_lot::Mutex;
 use tokio_task_scheduler::{Task, TaskBuilder};
 
@@ -16,6 +16,16 @@ use crate::tasks::osd_controller::OsdController;
 use crate::tasks::osd_controller::topics::ParkingStates;
 use crate::tasks::osd_controller::types::ParkingState;
 use crate::tasks::unit_fetcher::UnitsState;
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct ParkingEntry {
+    unit_id: Option<UnitId>,
+    customer_name: String,
+    user_name: String,
+    license_plate_number: String,
+    time_from: DateTime<Utc>,
+    time_to: DateTime<Utc>,
+}
 
 pub struct CarparkExempter {
     client: DxeClient,
@@ -48,7 +58,7 @@ impl CarparkExempter {
     }
 
     async fn update(self: Arc<Self>) {
-        let mut license_plate_numbers = HashSet::new();
+        let mut entries = HashSet::new();
 
         match self
             .client
@@ -57,13 +67,14 @@ impl CarparkExempter {
         {
             Ok(parkings) => {
                 for parking in parkings.parkings {
-                    license_plate_numbers.insert((
-                        None,
-                        String::new(),
-                        String::new(),
-                        parking.license_plate_number,
-                        false,
-                    ));
+                    entries.insert(ParkingEntry {
+                        unit_id: None,
+                        customer_name: String::new(),
+                        user_name: String::new(),
+                        license_plate_number: parking.license_plate_number,
+                        time_from: parking.time_from.to_utc(),
+                        time_to: parking.time_to.to_utc(),
+                    });
                 }
             }
             Err(e) => {
@@ -71,77 +82,91 @@ impl CarparkExempter {
             }
         }
 
-        {
-            let now = Utc::now();
-
-            for booking in self.current_bookings.lock().values() {
-                let is_current_booking = now >= booking.booking.date_start.to_utc()
-                    && booking.booking.date_end.to_utc() > now;
-                for user in booking.users.iter() {
-                    if let Some(license_plate_number) = &user.license_plate_number
-                        && !license_plate_number.is_empty()
-                    {
-                        license_plate_numbers.insert((
-                            Some(booking.booking.unit_id.clone()),
-                            booking.booking.customer_name.clone(),
-                            user.name.clone(),
-                            license_plate_number.clone(),
-                            is_current_booking,
-                        ));
-                    }
+        for booking in self.current_bookings.lock().values() {
+            for user in booking.users.iter() {
+                if let Some(license_plate_number) = &user.license_plate_number
+                    && !license_plate_number.is_empty()
+                {
+                    entries.insert(ParkingEntry {
+                        unit_id: Some(booking.booking.unit_id.clone()),
+                        customer_name: booking.booking.customer_name.clone(),
+                        user_name: user.name.clone(),
+                        license_plate_number: license_plate_number.clone(),
+                        time_from: booking.booking.date_start.to_utc(),
+                        time_to: booking.booking.date_end.to_utc(),
+                    });
                 }
             }
         }
 
+        let now = Utc::now();
         let mut parking_results = HashMap::new();
 
-        for (unit_id, customer_name, user_name, license_plate_number, is_current_booking) in
-            license_plate_numbers
-        {
-            if let Err(e) = match self.service.exempt(&license_plate_number).await {
-                Ok((success, entry_date, fuzzy)) => {
-                    if let Some(unit_id) = unit_id
-                        && let Some(entry_date) = entry_date
-                        && is_current_booking
-                    {
-                        parking_results
-                            .entry(unit_id)
-                            .or_insert_with(Vec::new)
-                            .push(ParkingState {
-                                license_plate_number: license_plate_number.clone(),
-                                user_name: user_name.clone(),
-                                entry_date,
-                                exempted: true,
-                                fuzzy: fuzzy.clone(),
-                            });
-                    }
+        for entry in entries {
+            let ParkingEntry {
+                unit_id,
+                customer_name,
+                user_name,
+                license_plate_number,
+                time_from,
+                time_to,
+            } = entry;
+            let is_current_booking = now >= time_from && time_to > now;
 
-                    if success {
-                        self.notification_service.notify(
-                            NotificationPriority::Low,
-                            format!(
-                                "Car parking exempted sucessfully for user {user_name} ({customer_name}){}",
-                                if let Some(fuzzy) = fuzzy {
-                                    format!(" (recognized as {fuzzy})")
-                                } else {
-                                    Default::default()
-                                }
-                            )
-                        ).await
-                    } else {
-                        continue;
-                    }
-                }
-                Err(e) => {
-                    self.notification_service
-                        .notify(
-                            NotificationPriority::Low,
-                            format!("Car parking exemption error: {e}"),
+            let outcome = self
+                .service
+                .exempt(&license_plate_number, time_from, time_to, now)
+                .await;
+
+            if let Some(unit_id) = unit_id
+                && let Some(entry_date) = outcome.entry_date
+                && is_current_booking
+            {
+                parking_results
+                    .entry(unit_id)
+                    .or_insert_with(Vec::new)
+                    .push(ParkingState {
+                        license_plate_number: license_plate_number.clone(),
+                        user_name: user_name.clone(),
+                        entry_date,
+                        exempted: true,
+                        fuzzy: outcome.fuzzy.clone(),
+                    });
+            }
+
+            for credential in outcome.applied {
+                self.notification_service
+                    .notify(
+                        NotificationPriority::Low,
+                        format!(
+                            "Car parking exempted sucessfully for user {user_name} ({customer_name}) with {credential}{}",
+                            if let Some(fuzzy) = &outcome.fuzzy {
+                                format!(" (recognized as {fuzzy})")
+                            } else {
+                                Default::default()
+                            }
+                        ),
+                    )
+                    .await
+                    .unwrap_or_else(|e| {
+                        log::error!(
+                            "Could not send notification while processing parking exemption: {e}"
                         )
-                        .await
-                }
-            } {
-                log::error!("Could not send notification while processing parking exemption: {e}");
+                    });
+            }
+
+            for (credential, e) in outcome.errors {
+                self.notification_service
+                    .notify(
+                        NotificationPriority::Low,
+                        format!("Car parking exemption error ({credential}): {e}"),
+                    )
+                    .await
+                    .unwrap_or_else(|e| {
+                        log::error!(
+                            "Could not send notification while processing parking exemption: {e}"
+                        )
+                    });
             }
         }
 

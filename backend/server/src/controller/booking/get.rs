@@ -78,7 +78,7 @@ pub async fn get(
             None,
         )
         .await?;
-        slots.sort_by(|a, b| a.time_from.cmp(&b.time_from));
+        slots.sort_by_key(|v| v.time_from);
 
         if let Some(first) = slots.first() {
             extendable_hours = std::cmp::min(

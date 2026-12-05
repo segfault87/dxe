@@ -37,7 +37,7 @@ pub async fn get(
         query.exclude_adhoc_reservation_id.as_ref(),
     )
     .await?;
-    slots.sort_by(|a, b| a.time_from.cmp(&b.time_from));
+    slots.sort_by_key(|v| v.time_from);
 
     Ok(web::Json(CalendarResponse {
         start: timezone_config.convert(start),

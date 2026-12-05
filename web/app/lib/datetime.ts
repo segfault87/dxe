@@ -32,7 +32,7 @@ export function toUtcIso8601(date: Date): string {
   const seconds = date.getSeconds().toString().padStart(2, "0");
   const milliseconds = date.getMilliseconds().toString().padStart(3, "0");
 
-  const offsetMinutes = date.getTimezoneOffset(); // Difference in minutes from UTC
+  const offsetMinutes = date.getTimezoneOffset();
   const offsetSign = offsetMinutes > 0 ? "-" : "+";
   const absOffsetMinutes = Math.abs(offsetMinutes);
   const offsetHours = Math.floor(absOffsetMinutes / 60)
@@ -43,4 +43,10 @@ export function toUtcIso8601(date: Date): string {
     .padStart(2, "0");
 
   return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}.${milliseconds}${offsetSign}${offsetHours}:${offsetRemainingMinutes}`;
+}
+
+export function toLocalInputValue(date: Date): string {
+  const pad = (v: number) => v.toString().padStart(2, "0");
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:00`;
 }

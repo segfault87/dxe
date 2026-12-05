@@ -6,7 +6,7 @@ import AdminService from "../../api/admin";
 import BookingService from "../../api/booking";
 import AttachmentSelection from "../../components/AttachmentSelection";
 import { DEFAULT_UNIT_ID } from "../../constants";
-import { toUtcIso8601 } from "../../lib/datetime";
+import { toLocalInputValue, toUtcIso8601 } from "../../lib/datetime";
 import { defaultErrorHandler, loaderErrorHandler } from "../../lib/error";
 import type { BookingAttachmentId } from "../../types/models/base";
 import type { BookingAttachment } from "../../types/models/booking";
@@ -37,13 +37,6 @@ export async function clientLoader({
   } catch (error) {
     throw loaderErrorHandler(error, request.url);
   }
-}
-
-// Value for <input type="datetime-local">, in local time
-function toLocalInputValue(date: Date): string {
-  const pad = (v: number) => v.toString().padStart(2, "0");
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:00`;
 }
 
 export default function CreateBooking({ loaderData }: Route.ComponentProps) {
